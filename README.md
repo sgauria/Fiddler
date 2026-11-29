@@ -10,7 +10,7 @@ https://thefiddler.substack.com/
 * Python
   * [Matplotlib](https://matplotlib.org/stable/plot_types/index.html)
   * [Scipy](https://docs.scipy.org/doc/scipy/index.html) - mostly [integration](https://docs.scipy.org/doc/scipy/tutorial/integrate.html)
-  * Numpy
+  * [Numpy](https://numpy.org/doc/2.5/user/absolute_beginners.html#why-use-numpy)
   * [Sympy](https://docs.sympy.org/latest/tutorials/intro-tutorial/index.html)
 * [Desmos](https://www.desmos.com/) - [amazingly](https://www.desmos.com/calculator/tqpkykksxr) [powerful](https://www.desmos.com/calculator/j02vxh2abr) [and](https://www.desmos.com/3d/0nhhhlz8dp) [fun](https://www.desmos.com/calculator/hrlwvfig3k).
 
