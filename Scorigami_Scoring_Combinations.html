@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scoring combinations, sliced</title>
+<meta name="claude:search" content="Interactive 3D scatter of every way to reach N points using 2-, 3-, 6-, 7- and 8-point scoring events, from the Fiddler puzzle. A slider steps through one event count at a time so the four-dimensional simplex of solutions appears as shrinking three-dimensional slices. Drag to rotate; colour shows the fourth coordinate.">
+<style>
+:root{--bg:#fbfaf7;--fg:#1c2230;--mute:#6b7280;--line:#d9d6cc;--panel:#f1efe8;--accent:#2b5fd9;--pl:46;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171f;--fg:#e8e9ee;--mute:#9aa1b2;--line:#2c3140;--panel:#1b1f2a;--accent:#7aa2ff;--pl:62}}
+:root[data-theme="dark"]{--bg:#14171f;--fg:#e8e9ee;--mute:#9aa1b2;--line:#2c3140;--panel:#1b1f2a;--accent:#7aa2ff;--pl:62}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 Georgia,"Times New Roman",serif}
+main{max-width:860px;margin:0 auto;padding:20px 16px 32px}
+h1{font-size:1.5rem;margin:0 0 4px;font-weight:600}
+p.lede{margin:0 0 16px;color:var(--mute);max-width:62ch}
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 20px;margin-bottom:12px;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;font-size:.9rem}
+label{display:flex;flex-direction:column;gap:4px}
+label span b{font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,button{font:inherit;padding:6px 10px;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:6px}
+button{cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#stage{width:100%;aspect-ratio:1/1;max-height:560px;background:var(--panel);border:1px solid var(--line);border-radius:8px;touch-action:none;display:block;cursor:grab}
+#info{font-family:system-ui,sans-serif;font-size:.9rem;margin:10px 0 6px;min-height:2.8em}
+#bars{display:flex;align-items:flex-end;gap:2px;height:64px;border-bottom:1px solid var(--line)}
+#bars div{flex:1;background:var(--line);cursor:pointer;min-width:2px}
+#bars div.on{background:var(--accent)}
+.cap{font:.8rem system-ui,sans-serif;color:var(--mute);margin-top:4px}
+</style>
+</head>
+<body>
+<main>
+<h1>Every way to score N points, one slice at a time</h1>
+<p class="lede">Each point is one combination of 2-, 3-, 6-, 7- and 8-point events. Fixing the count of one event leaves a three-dimensional cloud you can rotate; step through the slices to watch the four-dimensional simplex shrink.</p>
+<div class="ctl">
+<label><span>Total points N: <b id="nv">60</b></span><input id="N" type="range" min="12" max="120" value="60"></label>
+<label>Slice on<select id="sv"></select></label>
+<label>Axes show<select id="ax"><option value="points">Points (symmetric)</option><option value="counts">Counts (to scale)</option></select></label>
+<label>View<select id="vw"><option value="slice">Sliced axes</option><option value="bary">Barycentric</option></select></label>
+<label><span id="tl">Slice value: <b id="tv">0</b></span><input id="T" type="range" min="0" max="10" value="0"></label>
+<div class="row"><button id="play">Play</button><label style="flex-direction:row;gap:6px;align-items:center"><input id="rot" type="checkbox" checked>Spin</label></div>
+</div>
+<canvas id="stage" aria-label="3D scatter of scoring combinations"></canvas>
+<div id="info" aria-live="polite"></div>
+<div id="bars" aria-label="Number of combinations in each slice"></div>
+<div class="cap" id="cap">Bars show how many combinations fall in each slice; click one to jump to it.</div>
+</main>
+<script>
+(function(){
+var A=[2,3,6,7,8],NM=['2-pointers','3-pointers','6-pointers','7-pointers','8-pointers'];
+var $=function(i){return document.getElementById(i)};
+var cv=$('stage'),ctx=cv.getContext('2d'),sols=[],yaw=0.7,pitch=0.45,timer=null,drag=null;
+var sv=$('sv');NM.forEach(function(n,i){var o=document.createElement('option');o.value=i;o.textContent=n;sv.appendChild(o)});sv.value=3;
+function enumerate(N){var out=[];
+ for(var v=0;v*8<=N;v++)for(var w=0;v*8+w*7<=N;w++)for(var z=0;v*8+w*7+z*6<=N;z++){var r=N-v*8-w*7-z*6;
+  for(var y=0;y*3<=r;y++){var q=r-y*3;if(q%2===0)out.push([q/2,y,z,w,v]);}}
+ return out}
+function layout(){var s=+sv.value,o=[0,1,2,3,4].filter(function(i){return i!==s});return{s:s,ax:o.slice(0,3),col:o[3]}}
+function setup(){var N=+$('N').value;$('nv').textContent=N;sols=enumerate(N);var L=layout();
+ var mx=Math.floor(N/A[L.s]);var T=$('T');T.max=mx;if(+T.value>mx)T.value=mx;draw()}
+function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function size(){var r=cv.getBoundingClientRect(),d=window.devicePixelRatio||1;cv.width=r.width*d;cv.height=r.height*d;ctx.setTransform(d,0,0,d,0,0)}
+function proj(p,W,H){var cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ var x=p[0]*cy-p[2]*sy,z=p[0]*sy+p[2]*cy,y=p[1]*cp-z*sp,z2=p[1]*sp+z*cp;
+ var k=1/(1-z2*0.22),m=Math.min(W,H)*0.33;return[W/2+x*k*m,H/2-y*k*m,z2,k]}
+function draw(){var N=+$('N').value,L=layout(),t=+$('T').value;$('tv').textContent=t;
+ $('tl').firstChild.textContent='Count of '+NM[L.s]+': ';
+ var r=cv.getBoundingClientRect(),W=r.width,H=r.height;ctx.clearRect(0,0,W,H);
+ var mx=L.ax.map(function(i){return Math.max(1,Math.floor(N/A[i]))}),cm=Math.max(1,Math.floor(N/A[L.col]));
+ var cmode=$('ax').value==='counts',M=Math.max.apply(null,mx),ex=mx.map(function(m){return cmode?m/M:1});
+ var fg=css('--fg'),mute=css('--mute'),pl=+css('--pl');
+ var pts=sols.filter(function(s){return s[L.s]===t});var bm=$('vw').value==='bary';$('ax').disabled=bm;
+ if(!bm){
+ // box
+ var c=[];for(var i=0;i<8;i++)c.push([((i&1)?1:-1)*ex[0],((i&2)?1:-1)*ex[1],((i&4)?1:-1)*ex[2]]);
+ ctx.strokeStyle=mute;ctx.globalAlpha=.35;ctx.lineWidth=1;ctx.beginPath();
+ for(var a=0;a<8;a++)for(var b=a+1;b<8;b++){var d=a^b;if(d===1||d===2||d===4){var p=proj(c[a],W,H),q=proj(c[b],W,H);ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1])}}
+ ctx.stroke();ctx.globalAlpha=1;
+ // axis labels at the max corner of each axis
+ ctx.fillStyle=mute;ctx.font='13px system-ui,sans-serif';
+ [[1,-1,-1],[-1,1,-1],[-1,-1,1]].forEach(function(e,j){var p=proj(e.map(function(v,k){return v*ex[k]}),W,H),nm=NM[L.ax[j]].replace('-pointers','');ctx.fillText(cmode?nm+'s: count up to '+mx[j]:'points from '+nm+'s, up to '+N,p[0]+6,p[1]+14)});
+ // points
+ var P=pts.map(function(s){var u=[0,1,2].map(function(j){var i=L.ax[j],f=cmode?s[i]/mx[j]:s[i]*A[i]/N;return (f*2-1)*ex[j]});var q=proj(u,W,H);return{q:q,c:s[L.col]}});
+ P.sort(function(a,b){return a.q[2]-b.q[2]});
+ P.forEach(function(o){var h=250-o.c/cm*220;ctx.fillStyle='hsl('+h+',70%,'+pl+'%)';ctx.globalAlpha=.55+.4*(o.q[2]+1)/2;
+  ctx.beginPath();ctx.arc(o.q[0],o.q[1],Math.max(2,3.2*o.q[3]),0,6.2832);ctx.fill()});
+ ctx.globalAlpha=1;
+ // colour legend
+ var g=ctx.createLinearGradient(12,0,112,0);g.addColorStop(0,'hsl(250,70%,'+pl+'%)');g.addColorStop(1,'hsl(30,70%,'+pl+'%)');
+ leg(H,pl,mute,cm+' '+NM[L.col].replace('-pointers','')+'s');
+ }else bary(N,L,t,W,H,mute,pl);
+ $('info').textContent=NM[L.s].replace('-pointers','')+'-pointer count = '+t+': '+pts.length+' of '+sols.length+' combinations. Axes ('+(cmode?'counts, to scale':'points, shared scale')+'): '+L.ax.map(function(i){return NM[i]}).join(', ')+'. Colour: '+NM[L.col]+'.';
+ if(bm)$('info').textContent=pts.length+' of '+sols.length+' combinations are in the current slice (bright); the rest are faint. Each point sits at the weighted average of the five anchors, weighted by the share of N that event type scores. Colour: count of '+NM[L.s]+'.';
+ // bars
+ var mxT=Math.floor(N/A[L.s]),cnt=new Array(mxT+1).fill(0);sols.forEach(function(s){cnt[s[L.s]]++});
+ var top=Math.max.apply(null,cnt),B=$('bars');B.innerHTML='';
+ cnt.forEach(function(n,i){var d=document.createElement('div');d.style.height=Math.max(2,n/top*100)+'%';d.title=i+': '+n;if(i===t)d.className='on';B.appendChild(d)})}
+$('bars').addEventListener('pointerdown',function(e){var B=$('bars'),n=B.children.length;if(!n)return;var r=B.getBoundingClientRect(),i=Math.floor((e.clientX-r.left)/r.width*n);i=Math.max(0,Math.min(n-1,i));$('T').value=i;draw()});
+function bary(N,L,t,W,H,mute,pl){
+ var AN=[[0,1.15,0],[0,0,1],[-.87,0,-.5],[.87,0,-.5],[0,-1.15,0]],cmx=Math.max(1,Math.floor(N/A[L.s]));
+ var E=[[0,1],[0,2],[0,3],[4,1],[4,2],[4,3],[1,2],[2,3],[3,1]];
+ ctx.strokeStyle=mute;ctx.globalAlpha=.35;ctx.lineWidth=1;ctx.beginPath();
+ E.forEach(function(e){var p=proj(AN[e[0]],W,H),q=proj(AN[e[1]],W,H);ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1])});ctx.stroke();ctx.globalAlpha=1;
+ ctx.fillStyle=mute;ctx.font='13px system-ui,sans-serif';
+ AN.forEach(function(a,i){var p=proj(a,W,H);ctx.fillText(A[i]+' pts',p[0]+6,p[1]-4)});
+ var P=sols.map(function(s){var u=[0,0,0];for(var i=0;i<5;i++){var w=s[i]*A[i]/N;u[0]+=w*AN[i][0];u[1]+=w*AN[i][1];u[2]+=w*AN[i][2]}return{q:proj(u,W,H),c:s[L.s],on:s[L.s]===t}});
+ P.sort(function(a,b){return (a.on-b.on)||(a.q[2]-b.q[2])});
+ P.forEach(function(o){ctx.fillStyle='hsl('+(250-o.c/cmx*220)+',70%,'+pl+'%)';ctx.globalAlpha=o.on?.9:.1;ctx.beginPath();ctx.arc(o.q[0],o.q[1],Math.max(2,(o.on?3.4:2.4)*o.q[3]),0,6.2832);ctx.fill()});
+ ctx.globalAlpha=1;
+ var g=ctx.createLinearGradient(12,0,112,0);g.addColorStop(0,'hsl(250,70%,'+pl+'%)');g.addColorStop(1,'hsl(30,70%,'+pl+'%)');
+ leg(H,pl,mute,cmx+' '+NM[L.s].replace('-pointers','')+'s')}
+function leg(H,pl,mute,maxLabel){var g=ctx.createLinearGradient(12,0,112,0);for(var i=0;i<=10;i++)g.addColorStop(i/10,'hsl('+(250-i/10*220)+',70%,'+pl+'%)');ctx.fillStyle=g;ctx.fillRect(12,H-26,100,8);ctx.fillStyle=mute;ctx.textAlign='left';ctx.fillText('0',12,H-30);ctx.textAlign='right';ctx.fillText(maxLabel,112,H-30);ctx.textAlign='left'}
+function tick(){if($('rot').checked&&!drag){yaw+=0.006;}draw();requestAnimationFrame(tick)}
+$('N').oninput=setup;sv.onchange=function(){setup()};$('T').oninput=draw;$('rot').onchange=draw;$('ax').onchange=draw;$('vw').onchange=draw;
+$('play').onclick=function(){if(timer){clearInterval(timer);timer=null;$('play').textContent='Play';return}
+ $('play').textContent='Pause';timer=setInterval(function(){var T=$('T'),m=+T.max,n=+T.value+1;T.value=n>m?0:n},650)};
+cv.addEventListener('pointerdown',function(e){drag={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+cv.addEventListener('pointermove',function(e){if(!drag)return;yaw+=(e.clientX-drag.x)*0.01;pitch=Math.max(-1.4,Math.min(1.4,pitch+(e.clientY-drag.y)*0.01));drag={x:e.clientX,y:e.clientY}});
+cv.addEventListener('pointerup',function(){drag=null;cv.style.cursor='grab'});
+window.addEventListener('resize',size);
+size();setup();
+if(!window.matchMedia('(prefers-reduced-motion: reduce)').matches){requestAnimationFrame(tick)}else{$('rot').checked=false;draw();cv.addEventListener('pointermove',draw);}
+})();
+</script>
+</body>
+</html>
